@@ -1,0 +1,28 @@
+{
+  "generating_conditions": 1280,
+  "replication_ids": [
+    0,
+    1,
+    99
+  ],
+  "generator_datasets_checked": 3840,
+  "real_dataset_estimator_smoke_checks": 8,
+  "real_restarts": 24,
+  "tbaem_stopping_reasons": [
+    "fixed_point_criteria",
+    "fixed_point_criteria",
+    "fixed_point_criteria",
+    "fixed_point_criteria"
+  ],
+  "aims_status": "finite_export_only; not a convergence certificate",
+  "smoke_fit_environments": {
+    "aims": "Python 3.9.6",
+    "tbaem": "Python 3.11.15"
+  },
+  "core_notebook_code_cells_executed": 10,
+  "notebook_errors": 0,
+  "portable_core_notebook": true,
+  "resume_guard_tested": true,
+  "full_study_launched": false,
+  "response_matrices_saved": false
+}

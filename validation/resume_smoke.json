@@ -1,0 +1,11 @@
+{
+  "resume_reused_existing_fit": true,
+  "changed_configuration_rejected": true,
+  "production_switch_default": false,
+  "full_study_launched": false,
+  "parameter_files_only": [
+    "fixed_bank_gaussian.npz",
+    "fixed_bank_kde.npz",
+    "selected_parameters.npz"
+  ]
+}

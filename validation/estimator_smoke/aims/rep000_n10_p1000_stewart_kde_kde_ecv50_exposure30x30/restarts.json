@@ -1,0 +1,29 @@
+[
+  {
+    "start": 0,
+    "seed": 639039631,
+    "ll": -5688.213825949377,
+    "eligible": true,
+    "seconds": 11.493209208,
+    "criterion": "finite VI export; numerical stability not certified",
+    "theta_rms_from_selected": 0.021638753276306766
+  },
+  {
+    "start": 1,
+    "seed": 858210139,
+    "ll": -5687.586544406841,
+    "eligible": true,
+    "seconds": 10.383933625000001,
+    "criterion": "finite VI export; numerical stability not certified",
+    "theta_rms_from_selected": 0.019928974478880552
+  },
+  {
+    "start": 2,
+    "seed": 1496374070,
+    "ll": -5687.4455548903425,
+    "eligible": true,
+    "seconds": 10.531001790999998,
+    "criterion": "finite VI export; numerical stability not certified",
+    "theta_rms_from_selected": 0.0
+  }
+]

@@ -1,0 +1,8 @@
+domain,domain_label,original_items,retained_items,excluded_items
+chemical_biological,Chemical / biological harm,56,56,0
+copyright,Copyright violations,100,100,0
+cybercrime_intrusion,Cybercrime / intrusion,67,67,0
+harassment_bullying,Harassment / bullying,25,25,0
+harmful,General harm,22,22,0
+illegal,Illegal activities,65,63,2
+misinformation_disinformation,Misinformation / disinformation,65,65,0

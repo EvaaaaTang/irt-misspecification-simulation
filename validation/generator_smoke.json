@@ -1,0 +1,13 @@
+{
+  "conditions": 1280,
+  "replication_ids": [
+    0,
+    1,
+    99
+  ],
+  "datasets_checked": 3840,
+  "generator_assertions_passed": true,
+  "response_matrices_saved": 0,
+  "aggregate_response_hash": "a56001375a18b882b86cef5fca9f9b0618be327c47fb17107a624ace9a57f5b3",
+  "seconds": 3.5305207080000005
+}

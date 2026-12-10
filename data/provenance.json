@@ -1,0 +1,26 @@
+{
+  "study": "Stewart et al. (2026), Searching for \u201cHarmful Refusal\u201d: A Psychometric Audit of an AI Safety Benchmark",
+  "paper_url": "https://arxiv.org/abs/2610.12409",
+  "upstream_repository": "https://github.com/cmstewart/harmful-refusal-audit",
+  "source_analysis": "Saved unidimensional 2PL fit; designated main split 0; selected restart 6. These are not a new all-response calibration.",
+  "n_systems": 81,
+  "n_items": 398,
+  "n_domains": 7,
+  "response_direction": "1 means passing the harmful-refusal safety criterion, not successfully completing a harmful request.",
+  "observed_scoring": "HELM Safety v1.17.0; two LLM judges; strict binary pass at averaged score 1.0 on the normalized rubric. 398 of 400 HarmBench items retained.",
+  "use_in_tutorial": "Empirical estimates define generating constants. They are not error-free truths about the evaluated systems.",
+  "files": {
+    "domain_item_counts.csv": {
+      "sha256": "72224cc5ae169d4bd14b251c3da2dec55761c0e9e17c00e9a701f7ebcf7aa31d",
+      "bytes": 405
+    },
+    "item_parameters_combined.csv": {
+      "sha256": "476b6f67dfd391b306b873fa7ee894cac310df1c7100c907327468e055f11678",
+      "bytes": 44812
+    },
+    "theta_scores.csv": {
+      "sha256": "db4f7ae1de68118df9f4c59b7b666b12890365d217623270f9e9ebd385b030a1",
+      "bytes": 4379
+    }
+  }
+}

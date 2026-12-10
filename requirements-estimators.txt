@@ -1,0 +1,7 @@
+-r requirements.txt
+# Install in Python 3.11 for the two estimator stacks.
+torch==2.2.2
+pyro-ppl==1.9.1
+py-irt==0.7.1
+jax==0.4.30
+jaxlib==0.4.30

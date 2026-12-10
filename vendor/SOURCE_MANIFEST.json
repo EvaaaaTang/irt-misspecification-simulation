@@ -1,0 +1,20 @@
+{
+  "repository": "TMLR transposed-bock-aitkin-em local implementation",
+  "git_commit": "61cdb5ce0bcdb4c625d43ced186079b0f7e0abc0",
+  "files": {
+    "transposed_em/__init__.py": "e068468057ed6812ccecddc06e6843c767e7d636b413b96a04fe341738242dca",
+    "transposed_em/cli.py": "e5752701629b49f317310c982f15eeb60eb811483a8e544f0e436bcefd60f813",
+    "transposed_em/config.py": "6457de99ae79b8f3af795a3dd2a836bd1db4eab1217178c338af3a3e1fbcfe4f",
+    "transposed_em/data.py": "6824bc40a57bf4b3b8c47a690d682c8dc61c012702b4065a4490952cb3353822",
+    "transposed_em/estimator.py": "975baca50601e276834fe6c43b9893b1c7a2d8199b5bbe78b36542703f2dfe37",
+    "transposed_em/families/__init__.py": "81965fa55933cf78f9edd129ba59e7c86707ab35fa6a8a460d090b2d2bbfbf9f",
+    "transposed_em/families/base.py": "7928c1786c30db0469c185c76ca73c7ff3616585e70531b08b2e5ac14f1bc604",
+    "transposed_em/families/common.py": "d5c6c4e3deb819c091f784e450bb37f2c08a0984ceffcadc4f832fab8296ed34",
+    "transposed_em/families/normal.py": "0f4e8e1822dc395ed6a5564e89ea36ec4b07d99c2e0fb46630c09568cd125317",
+    "transposed_em/item_step.py": "ad4ec425f70a9bb38777a3bd1786ea1005215ec31d68c2b48e5d86c5468ca144",
+    "transposed_em/models.py": "57a19048a0ea856a0f7026296146c3b3153bb6a1062a4a8eb934c847a62edd5a",
+    "transposed_em/posterior.py": "91b1515e514f7e19cff0789aed4cd835585a3bae010c9151909f5719d3d667ee",
+    "transposed_em/theta_step.py": "f228cbd69bfca49a5ea50bb121db370f5f4c9d793983685a3a0541c29494b462",
+    "transposed_em/validated.py": "3607bc3bd038287ae30be89deb3da8b990db574ff648c5a63d658f0032127d5c"
+  }
+}
