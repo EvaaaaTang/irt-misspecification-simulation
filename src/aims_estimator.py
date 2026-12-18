@@ -26,12 +26,14 @@ def fit_aims(y, seed, epochs=2000, lr=.01, prior='aims', initialization='aims', 
     random.seed(seed);np.random.seed(seed);pyro.set_rng_seed(seed)
     torch.use_deterministic_algorithms(True)
     n,p=y.shape
+    # NaN cells are unobserved and omitted from the likelihood.
+    y=np.asarray(y,dtype=float);subjects,item_index=np.nonzero(np.isfinite(y))
     dataset=Dataset(item_ids=OrderedSet(map(str,range(p))),subject_ids=OrderedSet(map(str,range(n))),
         item_id_to_ix={str(j):j for j in range(p)},ix_to_item_id={j:str(j) for j in range(p)},
         subject_id_to_ix={str(i):i for i in range(n)},ix_to_subject_id={i:str(i) for i in range(n)},
-        observation_subjects=np.repeat(np.arange(n),p).tolist(),
-        observation_items=np.tile(np.arange(p),n).tolist(),observations=y.ravel().astype(float).tolist(),
-        training_example=[True]*(n*p))
+        observation_subjects=subjects.tolist(),
+        observation_items=item_index.tolist(),observations=y[subjects,item_index].tolist(),
+        training_example=[True]*len(subjects))
     class BroaderPrior2PL(TwoParamLog):
         def model_vague(self,subjects,items,obs):
             import pyro.distributions as dist
@@ -69,7 +71,7 @@ def fit_aims(y, seed, epochs=2000, lr=.01, prior='aims', initialization='aims', 
                 pars=model.export()
                 th=np.array(pars['ability']);a=np.array(pars['disc']);b=np.array(pars['diff'])
                 eta=a[None,:]*(th[:,None]-b[None,:])
-                ll=float(np.sum(y*eta-np.logaddexp(0,eta)))
+                ll=float(np.nansum(y*eta-np.logaddexp(0,eta)))
                 records.append(dict(epoch=len(losses),mean_last_100_loss=float(np.mean(losses[-100:])),log_likelihood=ll))
             return value
     training.SVI=RecordingSVI
@@ -84,7 +86,7 @@ def fit_aims(y, seed, epochs=2000, lr=.01, prior='aims', initialization='aims', 
         fit=trainer.last_params
         theta=np.array(fit['ability']);a=np.array(fit['disc']);b=np.array(fit['diff'])
         assert all(np.isfinite(x).all() for x in [theta,a,b]) and np.all(a>0)
-        eta=a[None,:]*(theta[:,None]-b[None,:]);ll=float(np.sum(y*eta-np.logaddexp(0,eta)))
+        eta=a[None,:]*(theta[:,None]-b[None,:]);ll=float(np.nansum(y*eta-np.logaddexp(0,eta)))
         sd_theta=pyro.param('scale_ability').detach().cpu().numpy().copy()
         sd_b=pyro.param('scale_diff').detach().cpu().numpy().copy()
         sd_log_a=pyro.param('scale_slope').detach().cpu().numpy().copy()

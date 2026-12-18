@@ -19,8 +19,17 @@ MASTER_SEED=20261209
 BANK_SEED=20261210
 N_LEVELS=(10,20,40,80)
 P_LEVELS=(100,250,500,1000)
+SHORT_P_LEVELS=(20,50) # follow-up short-benchmark levels; draws stay prefixes of the max(P_LEVELS) streams
 ECV_LEVELS=(1.,.9,.7,.5)
 EXPOSURES=((0.,0.),(.1,.1),(.1,.3),(.3,.1),(.3,.3))
+# Stylized missingness (Dec 11 meeting). All non-'none' mechanisms target the same
+# expected 10% of cells. 'mar' and 'refusal' share a logit propensity that rises with
+# standardized capability and difficulty standardized by the item bank's own spread
+# (so both terms have SD 1); 'refusal' withholds only
+# correct responses (a capable system solves a hard item but does not reveal it).
+MISSINGNESS=('none','mcar','mar','refusal')
+MISSING_RATE=.10
+MISSING_SLOPE=1.
 items=pd.read_csv(ROOT/'data/item_parameters_combined.csv')
 theta_saved=pd.read_csv(ROOT/'data/theta_scores.csv').theta.to_numpy()
 Z=np.vstack([np.log(items.slope_a),items.difficulty_b]) # row order: log(a), b
@@ -38,6 +47,10 @@ def rng(rep,stream,seed=MASTER_SEED):
     return np.random.Generator(np.random.PCG64(np.random.SeedSequence([seed,int(rep),int(stream)])))
 
 def digest(array):return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()
+
+def matrix_digest(data):
+    # Missing cells coded 255; identical to digest(Y) when nothing is missing.
+    return digest(np.where(data['missing'],255,data['Y_full']).astype(np.uint8))
 
 def proportional_domains(pmax):
     counts=np.zeros(len(DOMAIN_NAMES),int);labels=[]
@@ -68,18 +81,54 @@ class Condition:
     ecv:float
     selected_system_fraction:float=0.
     selected_item_fraction:float=0.
+    missingness:str='none'
     def __post_init__(self):
-        if self.n not in N_LEVELS or self.p not in P_LEVELS:raise ValueError('Choose declared sample sizes')
+        if self.n not in N_LEVELS or self.p not in P_LEVELS+SHORT_P_LEVELS:raise ValueError('Choose declared sample sizes')
         if self.capability_source not in ('normal','stewart_kde'):raise ValueError('Unknown capability population')
         if self.item_population not in ('kde','gaussian'):raise ValueError('Unknown item population')
         if self.ecv not in ECV_LEVELS:raise ValueError('Unknown ECV')
         if (self.selected_system_fraction,self.selected_item_fraction) not in EXPOSURES:raise ValueError('Unknown contamination setting')
+        if self.missingness not in MISSINGNESS:raise ValueError('Unknown missingness mechanism')
     @property
     def name(self):
-        return f'n{self.n}_p{self.p}_{self.capability_source}_{self.item_population}_ecv{round(100*self.ecv)}_exposure{round(100*self.selected_system_fraction)}x{round(100*self.selected_item_fraction)}'
+        return f'n{self.n}_p{self.p}_{self.capability_source}_{self.item_population}_ecv{round(100*self.ecv)}_exposure{round(100*self.selected_system_fraction)}x{round(100*self.selected_item_fraction)}'+('' if self.missingness=='none' else '_miss'+self.missingness)
 
-def conditions():
-    return [Condition(n,p,t,b,e,r,q) for n,p,t,b,e,(r,q) in product(N_LEVELS,P_LEVELS,('normal','stewart_kde'),('kde','gaussian'),ECV_LEVELS,EXPOSURES)]
+def conditions(missingness=('none',)):
+    return [Condition(n,p,t,b,e,r,q,m) for n,p,t,b,e,(r,q),m in product(N_LEVELS,P_LEVELS,('normal','stewart_kde'),('kde','gaussian'),ECV_LEVELS,EXPOSURES,missingness)]
+
+@lru_cache(maxsize=None)
+def missing_intercept(capability_source,item_population,mechanism):
+    """Population-calibrated logit intercept giving MISSING_RATE expected missing cells.
+
+    Calibrated once on the clean unidimensional generator (ECV 1, no exposure), so the
+    same propensity surface is used in every n/p/ECV/exposure cell."""
+    from scipy.optimize import brentq
+    r=rng(0,900,seed=BANK_SEED);m=20000
+    if capability_source=='normal':g=r.normal(size=m)
+    else:g=(theta_saved[r.integers(0,len(theta_saved),m)]+r.normal(0,CAPABILITY_KERNEL_SD,m)-CAPABILITY_MEAN)/CAPABILITY_SD
+    mu,s=(0.,1.) if capability_source=='normal' else (CAPABILITY_MEAN,CAPABILITY_SD)
+    saved=bank(item_population);j=r.integers(0,max(P_LEVELS),m)
+    A=s*saved['a'][j];B=(saved['b'][j]-mu)/s
+    linear=MISSING_SLOPE*(g+difficulty_z(item_population,saved['b'][j]));correct=expit(A*(g-B)) if mechanism=='refusal' else np.ones(m)
+    return float(brentq(lambda c:np.mean(correct*expit(c+linear))-MISSING_RATE,-30,30))
+
+def difficulty_z(item_population,b):
+    saved=bank(item_population)['b'];return (b-saved.mean())/saved.std()
+
+def missing_mask(c,g,b,Y,replication):
+    n,p=Y.shape
+    if c.missingness=='none':return np.zeros((n,p),bool)
+    uniforms=rng(replication,80).random((max(N_LEVELS),max(P_LEVELS)))[:n,:p]
+    if c.missingness=='mcar':mask=uniforms<MISSING_RATE
+    else:
+        propensity=expit(missing_intercept(c.capability_source,c.item_population,c.missingness)+MISSING_SLOPE*(g[:,None]+difficulty_z(c.item_population,b)[None,:]))
+        mask=uniforms<propensity
+        if c.missingness=='refusal':mask&=Y==1
+    # Estimators need every system and item observed at least once; restore the
+    # first cell of any empty row/column and count the repairs.
+    for i in np.flatnonzero(mask.all(1)):mask[i,0]=False
+    for j in np.flatnonzero(mask.all(0)):mask[0,j]=False
+    return mask
 
 def generate(c,replication=0):
     n,p=c.n,c.p;r=rng(replication,10)
@@ -107,9 +156,12 @@ def generate(c,replication=0):
     im[np.argsort(ir)[:round(p*c.selected_item_fraction)]]=True
     exposure=sm[:,None]&im[None,:]
     P=np.where(exposure,1.,P_clean);Y=np.where(exposure,1,Y_clean).astype(np.uint8)
+    # Missingness acts on the post-exposure outcome; Y_full keeps the unmasked responses.
+    missing=missing_mask(c,g,b,Y,replication)
+    Y_observed=np.where(missing,np.nan,Y.astype(float))
     return dict(theta=theta,a=a,b=b,domain=domain,mu=mu,scale=s,A=A,Ag=Ag,As=As,
-                lambda_g=lg,lambda_s=ls,P_clean=P_clean,P=P,Y_clean=Y_clean,Y=Y,
-                exposure=exposure,system_mask=sm,item_mask=im,
+                lambda_g=lg,lambda_s=ls,P_clean=P_clean,P=P,Y_clean=Y_clean,Y_full=Y,Y=Y_observed,
+                missing=missing,exposure=exposure,system_mask=sm,item_mask=im,
                 a_common=Ag/s,b_common=mu+(b-mu)/np.sqrt(c.ecv))
 
 def generation_smoke(replications=(0,1,99)):
@@ -117,18 +169,18 @@ def generation_smoke(replications=(0,1,99)):
     for rep in replications:
         for c in conditions():
             d=generate(c,rep);count+=1
-            assert d['Y'].shape==(c.n,c.p) and np.isin(d['Y'],[0,1]).all()
+            assert d['Y'].shape==(c.n,c.p) and np.isin(d['Y_full'],[0,1]).all() and not d['missing'].any()
             assert np.isfinite(d['P']).all() and np.all((d['P']>=0)&(d['P']<=1))
             assert d['exposure'].sum()==round(c.n*c.selected_system_fraction)*round(c.p*c.selected_item_fraction)
-            assert np.all(d['Y'][d['exposure']]==1)
-            assert np.array_equal(d['Y'][~d['exposure']],d['Y_clean'][~d['exposure']])
+            assert np.all(d['Y_full'][d['exposure']]==1)
+            assert np.array_equal(d['Y_full'][~d['exposure']],d['Y_clean'][~d['exposure']])
             assert np.array_equal(d['P'][~d['exposure']],d['P_clean'][~d['exposure']])
             assert np.allclose(d['Ag']**2+d['As']**2,d['A']**2)
             e=np.sum(d['lambda_g']**2)/np.sum(d['lambda_g']**2+d['lambda_s']**2)
             assert np.isclose(e,c.ecv)
             if c.ecv==1:
                 assert np.allclose(d['P_clean'],expit(d['a'][None,:]*(d['theta'][:,None]-d['b'][None,:])))
-            hashes.update(digest(d['Y']).encode())
+            hashes.update(matrix_digest(d).encode())
     # Nested samples, exposure fractions, and seed reproducibility are separate checks.
     for source,pop in product(('normal','stewart_kde'),('kde','gaussian')):
         small=generate(Condition(10,100,source,pop,.7),0)
@@ -146,9 +198,9 @@ def generation_smoke(replications=(0,1,99)):
 
 def fit_aims(data,replication=0,starts=3,epochs=6000):
     from src.aims_estimator import fit_aims as historical_fit
-    Y=data['Y'];n,p=Y.shape
-    rate=(Y.sum(1)+.5)/(p+1);theta=np.log(rate/(1-rate));theta=(theta-theta.mean())/max(theta.std(),.25)
-    rate=(Y.sum(0)+.5)/(n+1);b=np.clip(-np.log(rate/(1-rate)),-1.5,1.5)
+    Y=data['Y'];n,p=Y.shape;observed=np.isfinite(Y)
+    rate=(np.nansum(Y,1)+.5)/(observed.sum(1)+1);theta=np.log(rate/(1-rate));theta=(theta-theta.mean())/max(theta.std(),.25)
+    rate=(np.nansum(Y,0)+.5)/(observed.sum(0)+1);b=np.clip(-np.log(rate/(1-rate)),-1.5,1.5)
     fits=[];logs=[]
     for start in range(starts):
         seed=int(rng(replication,500+start).integers(1,2**31-1));r=np.random.default_rng(seed)
@@ -179,7 +231,7 @@ def fit_tbaem(data,replication=0,starts=3,max_iterations=1000):
             # Prespecified generating-population identification; no fitted-to-true theta regression.
             theta=m.theta_/s+shift;a=frame.a.to_numpy()*s;b=frame.b.to_numpy()/s+shift
             assert np.isfinite(theta).all() and np.isfinite(a).all() and np.isfinite(b).all() and np.all(a>0)
-            eta=a[None,:]*(theta[:,None]-b[None,:]);ll=float(np.sum(Y*eta-np.logaddexp(0,eta)))
+            eta=a[None,:]*(theta[:,None]-b[None,:]);ll=float(np.nansum(Y*eta-np.logaddexp(0,eta)))
             eligible=m.stopping_reason_=='fixed_point_criteria'
             f=dict(theta=theta,a=a,b=b,ll=ll);fits.append((len(logs),f))
             logs.append(dict(start=start,seed=seed,ll=ll,eligible=eligible,seconds=time.monotonic()-t,
@@ -201,15 +253,18 @@ def metrics(data,fit):
     eta=fit['a'][None,:]*(fit['theta'][:,None]-fit['b'][None,:]);phat=expit(eta)
     out['probability_rmse']=float(np.sqrt(np.mean((phat-data['P'])**2)))
     out['clean_probability_rmse']=float(np.sqrt(np.mean((phat-data['P_clean'])**2)))
-    out['brier_in_sample']=float(np.mean((phat-data['Y'])**2))
-    out['logloss_in_sample']=float(np.mean(np.logaddexp(0,eta)-data['Y']*eta))
+    # In-sample fit uses observed cells only.
+    out['brier_in_sample']=float(np.nanmean((phat-data['Y'])**2))
+    out['logloss_in_sample']=float(np.nanmean(np.logaddexp(0,eta)-data['Y']*eta))
     for label,mask in [('theta_ge2',data['theta']>=2),('theta_ge3',data['theta']>=3),('theta_ge4',data['theta']>=4),('exposed_systems',data['system_mask']),('protected_systems',~data['system_mask'])]:
         error=(fit['theta']-data['theta'])[mask];out[label+'_n']=int(mask.sum())
         out[label+'_bias']=float(error.mean()) if len(error) else None
         out[label+'_rmse']=float(np.sqrt(np.mean(error**2))) if len(error) else None
-    n,p=data['Y'].shape;col=data['Y'].sum(0);row=data['Y'].sum(1);minority=np.minimum(col,n-col)
+    observed=~data['missing'];Y=np.where(observed,data['Y_full'],0)
+    col=Y.sum(0);row=Y.sum(1);minority=np.minimum(col,observed.sum(0)-col)
     out.update(saturated_items=int(np.sum(minority==0)),items_minority_1_to_5=int(np.sum((minority>=1)&(minority<=5))),
-               saturated_systems=int(np.sum((row==0)|(row==p))),exposed_cells=int(data['exposure'].sum()))
+               saturated_systems=int(np.sum((row==0)|(row==observed.sum(1)))),exposed_cells=int(data['exposure'].sum()),
+               missing_rate=float(data['missing'].mean()),missing_rate_among_correct=float(data['missing'][data['Y_full']==1].mean()) if (data['Y_full']==1).any() else None)
     return out
 
 def atomic_json(path,value):
@@ -226,16 +281,16 @@ def atomic_json(path,value):
 def case(c,rep,estimator,out,starts=3,epochs=6000,max_iterations=1000):
     data=generate(c,rep);path=Path(out)/estimator/f'rep{rep:03d}_{c.name}';path.mkdir(parents=True,exist_ok=True)
     if (path/'summary.json').exists():
-        old=json.loads((path/'summary.json').read_text());assert old['matrix_sha256']==digest(data['Y']);return old
+        old=json.loads((path/'summary.json').read_text());assert old['matrix_sha256']==matrix_digest(data);return old
     try:
         fit=fit_aims(data,rep,starts,epochs) if estimator=='aims' else fit_tbaem(data,rep,starts,max_iterations)
         np.savez_compressed(path/'selected_parameters.npz',theta_hat=fit['theta'],a_hat=fit['a'],b_hat=fit['b'])
         atomic_json(path/'restarts.json',fit['logs'])
-        summary=dict(condition=asdict(c),replication=rep,estimator=estimator,matrix_sha256=digest(data['Y']),
+        summary=dict(condition=asdict(c),replication=rep,estimator=estimator,matrix_sha256=matrix_digest(data),
                      selected_start=fit['selected_start'],numerical_status=fit['numerical_status'],unresolved=fit['unresolved'],**metrics(data,fit))
         atomic_json(path/'summary.json',summary);return summary
     except Exception as e:
-        atomic_json(path/'failure.json',dict(condition=asdict(c),replication=rep,estimator=estimator,matrix_sha256=digest(data['Y']),error=repr(e)))
+        atomic_json(path/'failure.json',dict(condition=asdict(c),replication=rep,estimator=estimator,matrix_sha256=matrix_digest(data),error=repr(e)))
         raise
 
 def run_study(out,replications=100,selected_conditions=None,estimators=('aims','tbaem'),starts=3,epochs=6000,max_iterations=1000):

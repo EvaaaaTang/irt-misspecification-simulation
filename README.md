@@ -12,6 +12,7 @@ Open **[expanded_irt_simulation.ipynb](expanded_irt_simulation.ipynb)**. It star
 - Item population: joint half-Scott KDE of (log a,b), or Gaussian with matching population mean/covariance.
 - ECV: 1, .9, .7, .5, with seven specific domains.
 - Exposure: clean plus 10/30% selected systems crossed with 10/30% selected items; intersections forced correct.
+- Missingness (added after the Dec 11 meeting; `sim.conditions(missingness=sim.MISSINGNESS)` gives 5,120 conditions): none; MCAR; MAR, where a cell is missing with logit propensity `c + 1·(standardized capability + standardized difficulty)`; and refusal (MNAR), the same propensity applied only to correct responses, i.e. a capable system that solves a hard item withholds the answer. Each mechanism is calibrated to an expected 10% of cells for its capability/item population. Missing cells are dropped from both estimators' likelihoods. `sim.conditions()` without arguments still returns the original 1,280 and generates byte-identical response matrices.
 - Estimators: historical AIMS VI and the local TMLR TBAEM snapshot.
 - Target: 100 replications per condition, or 128,000 generated datasets and 256,000 dataset–estimator analyses before restarts.
 
@@ -30,6 +31,14 @@ The item distribution is pooled; source-domain parameter associations are not pr
 System/item samples are nested by prefix. Exposure priorities are paired, but exact fractional selection can change membership across n/p. Capabilities use population, not finite-sample, standardization. KDE and N(0,1) differ in location and spread as well as shape. Earlier fixed-theta production results are not KDE results.
 
 The runner records raw-coordinate theta/item recovery, common-component item references, high-capability bands, exposed/protected system groups, conditional-mode plug-in probability metrics, saturation, restarts, and failures. In-sample Brier/log loss are not CV. Pooled production reports, Monte Carlo SEs, interval coverage, item-group/domain breakdowns, and posterior-predictive metrics are not implemented here. Audit unresolved and finite-only statuses before a full production run.
+
+## Single-replication factorial run with missingness
+
+`run_missingness_study.py OUT --workers 7` fits all 5,120 conditions × both estimators for one replication with one start (parallel, resumable, shuffled order). `analyze_missingness_study.py OUT` fits main-effects OLS regressions of estimation error on the eight factors (HC3 SEs, type-II partial η²; no interactions) and writes `OUT/analysis/*.csv` plus `figures/missingness_*.png`. These regressions are exploratory summaries of a simulated design, not causal estimates with checked assumptions.
+
+## Short benchmarks and the continuous regression
+
+`run_short_p.py` adds p = 20 and 50 and the MAR runs, and `run_np_grid.py` replicates the clean n × p grid 20 times. `analyze_main.py` is the current regression: log2(n/p), test length (log p + 1/p), ECV and contamination as continuous terms, with model selection and robustness checks; `analyze_p_vs_np.py` compares it with a test-length-only model. See [CHANGES.md](CHANGES.md) for every change since the original commit and the order to run the scripts.
 
 ## Storage and verification
 
